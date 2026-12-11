@@ -56,17 +56,15 @@ jobs:
       - name: Create Release
         id: create-release
         run: |
-          # if kind is not "auto", pass it as an argument to semver-release
+          args=()
           if [ "${KIND}" != "auto" ]; then
-            KIND_ARG="${KIND}"
-          else
-            KIND_ARG=""
+            args+=("${KIND}")
           fi
-          PRERELEASE_ARG=""
+          args+=(--ci)
           if [ "${PRERELEASE}" = "true" ]; then
-            PRERELEASE_ARG="--pre-release"
+            args+=(--pre-release)
           fi
-          pnpm exec semver-release "${KIND_ARG}" --ci "${PRERELEASE_ARG}"
+          pnpm exec semver-release "${args[@]}"
           VERSION=$(node -p "require('./package.json').version")
           echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
         env:

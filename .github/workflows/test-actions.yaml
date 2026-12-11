@@ -11,6 +11,55 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo "run only on non-release commits"
+  semver-release-arguments:
+    needs: skip-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify release arguments
+        run: |
+          pnpm() {
+            local -a expected=(exec semver-release)
+            if [ "$KIND" != auto ]; then
+              expected+=("$KIND")
+            fi
+            expected+=(--ci)
+            if [ "$PRERELEASE" = true ]; then
+              expected+=(--pre-release)
+            fi
+            if [ "$#" -ne "${#expected[@]}" ]; then
+              printf 'Unexpected argument count for %s / %s: %s\n' "$KIND" "$PRERELEASE" "$#"
+              return 1
+            fi
+            local i
+            for i in "${!expected[@]}"; do
+              if [ "$1" != "${expected[i]}" ]; then
+                printf 'Unexpected argument for %s / %s: %s\n' "$KIND" "$PRERELEASE" "$1"
+                return 1
+              fi
+              shift
+            done
+            echo "release arguments verified"
+          }
+          export -f pnpm
+          export GITHUB_OUTPUT=/dev/null
+          script=$(awk '
+            /^      - name: Create Release$/ { found=1; next }
+            found && /^        run: \|$/ { capture=1; next }
+            capture && /^        env:$/ { exit }
+            capture { sub(/^          /, ""); print }
+            END { if (!capture) exit 1 }
+          ' .github/workflows/semver-release.yaml)
+          for KIND in auto major minor patch; do
+            for PRERELEASE in false true; do
+              export KIND PRERELEASE
+              output=$(bash -e -c "$script")
+              if [ "$output" != "release arguments verified" ]; then
+                printf 'Release command was not called exactly once for %s / %s\n' "$KIND" "$PRERELEASE"
+                exit 1
+              fi
+            done
+          done
   changesets:
     needs: skip-check
     runs-on: ubuntu-latest
@@ -222,6 +271,7 @@ jobs:
     needs:
       - skip-check
       - changesets
+      - semver-release-arguments
     runs-on: ubuntu-latest
     steps:
       - name: Check all jobs
