@@ -4,19 +4,19 @@
 
 Useful reusable github workflows targeting qmfe use cases.
 
-| Workflow  | Description                          |
-| --------- | -----------------------------------  |
-| none      | There are no workflows to re-use yet |
+| Workflow | Description                          |
+| -------- | ------------------------------------ |
+| none     | There are no workflows to re-use yet |
 
 ## Actions
 
 Useful github actions targeting qmfe use cases
 
-| Action                                                                             | Description                                                            |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| [changeset-comment](./actions/changeset-comment/README.md)                         | Comments on a PR with the packages a pending changeset will release    |
-| [changesets](./actions/changesets/README.md)                                       | Versions packages from pending changesets and opens a release PR       |
-| [resolve-dist-tag](./actions/resolve-dist-tag/README.md)                           | Keeps maintenance releases off npm `latest` and GitHub Latest          |
+| Action                                                     | Description                                                         |
+| ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| [changeset-comment](./actions/changeset-comment/README.md) | Comments on a PR with the packages a pending changeset will release |
+| [changesets](./actions/changesets/README.md)               | Versions packages from pending changesets and opens a release PR    |
+| [resolve-dist-tag](./actions/resolve-dist-tag/README.md)   | Keeps maintenance releases off npm `latest` and GitHub Latest       |
 
 ## Releasing
 
