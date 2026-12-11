@@ -26,11 +26,8 @@ inputs:
     description: "Title of the release pull request."
     required: false
     default: "chore(release): version packages"
-  committer:
-    description: "Git committer for the release commit, as 'Name <email>'."
-    required: true
   author:
-    description: "Git author for the release commit, as 'Name <email>'."
+    description: "Git author and committer for the release commit, as 'Name <email>'."
     required: true
   dry-run:
     description: "Skips opening the release pull request and publishing, mainly for testing the action."
@@ -108,7 +105,7 @@ runs:
       with:
         token: ${{ inputs.github-token }}
         commit-message: ${{ inputs.commit-message }}
-        committer: ${{ inputs.committer }}
+        committer: ${{ inputs.author }}
         author: ${{ inputs.author }}
         branch: ${{ inputs.branch }}
         delete-branch: true

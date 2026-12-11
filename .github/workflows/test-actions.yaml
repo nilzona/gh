@@ -34,6 +34,7 @@ jobs:
         continue-on-error: true
         uses: ./actions/changesets
         with:
+          author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Restore pnpm-lock.yaml
@@ -82,6 +83,7 @@ jobs:
         continue-on-error: true
         uses: ./actions/changesets
         with:
+          author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           github-token: ${{ secrets.GITHUB_TOKEN }}
           dry-run: "true"
           version-command: "definitely-not-a-real-binary-xyz --bump"
@@ -98,6 +100,7 @@ jobs:
         id: changesets-pending
         uses: ./actions/changesets
         with:
+          author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           github-token: ${{ secrets.GITHUB_TOKEN }}
           dry-run: "true"
           version-command: |
@@ -119,7 +122,7 @@ jobs:
           fi
 
           NOTES='${{ steps.changesets-pending.outputs.release-notes }}'
-          if ! echo "$NOTES" | grep -q "@test/test-pkg@1.0.1"; then
+          if ! grep -q "@test/test-pkg@1.0.1" <<< "$NOTES"; then
             echo "❌ Release notes did not include the versioned package"
             echo "Notes: $NOTES"
             exit 1
@@ -148,6 +151,7 @@ jobs:
         id: changesets-not-pending
         uses: ./actions/changesets
         with:
+          author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           github-token: ${{ secrets.GITHUB_TOKEN }}
           publish-command: "echo published > publish-marker"
 
@@ -182,6 +186,7 @@ jobs:
         id: changesets-retag
         uses: ./actions/changesets
         with:
+          author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           github-token: ${{ secrets.GITHUB_TOKEN }}
           publish-command: "true"
 
@@ -200,6 +205,7 @@ jobs:
         continue-on-error: true
         uses: ./actions/changesets
         with:
+          author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           github-token: ${{ secrets.GITHUB_TOKEN }}
           publish-command: "definitely-not-a-real-binary-xyz --publish"
 

@@ -30,10 +30,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          token: ${{ secrets.GH_ACCESS_TOKEN }}
+          token: ${{ secrets.GH_PAT }}
       - uses: nilzona/gh/actions/changesets@v1
         with:
-          github-token: ${{ secrets.GH_ACCESS_TOKEN }}
+          github-token: ${{ secrets.GH_PAT }}
+          author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
 ```
 
 ## Inputs
@@ -46,8 +47,7 @@ jobs:
 | `branch`          | Branch to push the release pull request to                                           | `changeset-release/main`           |
 | `commit-message`  | Commit message for the version bump commit                                           | `chore(release): version packages` |
 | `title`           | Title of the release pull request                                                    | `chore(release): version packages` |
-| `committer`       | Git committer for the release commit, as `Name <email>`                              | _(required)_                       |
-| `author`          | Git author for the release commit, as `Name <email>`                                 | _(required)_                       |
+| `author`          | Git author and committer for the release commit, as `Name <email>`                   | _(required)_                       |
 | `dry-run`         | Skips opening the release pull request and publishing, mainly for testing the action | `false`                            |
 
 ## Outputs
