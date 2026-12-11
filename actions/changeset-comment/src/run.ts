@@ -63,6 +63,10 @@ export async function runChangesetComment(
   const mergedBumps = collectChangesetEntries(changesets);
 
   const releasing = buildReleasingList(mergedBumps, packages);
+  const noRelease = packages
+    .filter((pkg) => mergedBumps.get(pkg.name) === "none")
+    .map((pkg) => pkg.name)
+    .toSorted();
   const missing = buildMissingList(changedPackageNames, mergedBumps);
 
   let changesetLink: string | null = null;
@@ -78,10 +82,10 @@ export async function runChangesetComment(
     });
   }
 
-  const body = buildCommentBody({ releasing, missing, changesetLink });
+  const body = buildCommentBody({ releasing, missing, changesetLink, noRelease });
   const existing = await client.findExistingComment(pullRequest);
 
-  if (releasing.length === 0 && missing.length === 0 && !existing) {
+  if (releasing.length === 0 && missing.length === 0 && noRelease.length === 0 && !existing) {
     core.info("No package changes detected in this pull request; skipping comment.");
     return;
   }

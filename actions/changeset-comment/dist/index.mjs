@@ -20179,13 +20179,18 @@ function buildChangesetLinkContent(missingPackages, bump, description) {
 function buildChangesetLink({ repo, headRef, prNumber, content }) {
 	return `https://github.com/${repo}/new/${headRef}?${[["filename", `.changeset/pr-${prNumber}-changes.md`], ["value", content]].map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join("&")}`;
 }
-function buildCommentBody({ releasing, missing, changesetLink }) {
+function buildCommentBody({ releasing, missing, changesetLink, noRelease = [] }) {
 	const releasingLines = () => releasing.map((pkg) => `- ${pkg.name}@${pkg.nextVersion}`).join("\n");
 	const missingLines = () => missing.map((name) => `- ${name}`).join("\n");
 	const linkLine = `[Click here](${changesetLink}) to create a changeset`;
-	if (releasing.length === 0 && missing.length === 0) return `${COMMENT_MARKER}\n😎 No package changes detected in this PR.`;
-	if (releasing.length > 0 && missing.length === 0) return `${COMMENT_MARKER}\n✅ Changeset detected, the following packages will be released:\n${releasingLines()}`;
-	if (releasing.length > 0) return `${COMMENT_MARKER}\n⚠️ Changeset detected, the following packages will be released:\n${releasingLines()}\n\nChanges have also been detected in:\n${missingLines()}\n\n${linkLine}`;
+	const noReleaseSection = noRelease.length ? `\n\nPackages marked as not requiring a release:\n${noRelease.map((name) => `- ${name}`).join("\n")}` : "";
+	if (releasing.length === 0 && missing.length === 0) {
+		if (noRelease.length > 0) return `${COMMENT_MARKER}\n✅ Changeset detected.${noReleaseSection}`;
+		return `${COMMENT_MARKER}\n😎 No package changes detected in this PR.`;
+	}
+	if (releasing.length > 0 && missing.length === 0) return `${COMMENT_MARKER}\n✅ Changeset detected, the following packages will be released:\n${releasingLines()}${noReleaseSection}`;
+	if (releasing.length > 0) return `${COMMENT_MARKER}\n⚠️ Changeset detected, the following packages will be released:\n${releasingLines()}${noReleaseSection}\n\nChanges have also been detected in:\n${missingLines()}\n\n${linkLine}`;
+	if (noRelease.length > 0) return `${COMMENT_MARKER}\n⚠️ Changeset detected.${noReleaseSection}\n\nChanges have also been detected in:\n${missingLines()}\n\n${linkLine}`;
 	return `${COMMENT_MARKER}\n❌ No changeset found.\n\nChanges have been detected in:\n${missingLines()}\n\n${linkLine}`;
 }
 // src/github-client.ts
@@ -26965,6 +26970,7 @@ async function runChangesetComment(rootDir, pullRequest, client) {
 	const changedPackageNames = detectChangedPackages(changedFiles, packages);
 	const mergedBumps = collectChangesetEntries(getAddedChangesetPaths(changedFiles).map((filePath) => parseChangesetFrontmatter(fs$1.readFileSync(path$1.join(rootDir, filePath), "utf8"))).filter((changeset) => changeset !== null));
 	const releasing = buildReleasingList(mergedBumps, packages);
+	const noRelease = packages.filter((pkg) => mergedBumps.get(pkg.name) === "none").map((pkg) => pkg.name).toSorted();
 	const missing = buildMissingList(changedPackageNames, mergedBumps);
 	let changesetLink = null;
 	if (missing.length > 0) {
@@ -26980,10 +26986,11 @@ async function runChangesetComment(rootDir, pullRequest, client) {
 	const body = buildCommentBody({
 		releasing,
 		missing,
-		changesetLink
+		changesetLink,
+		noRelease
 	});
 	const existing = await client.findExistingComment(pullRequest);
-	if (releasing.length === 0 && missing.length === 0 && !existing) {
+	if (releasing.length === 0 && missing.length === 0 && noRelease.length === 0 && !existing) {
 		info("No package changes detected in this pull request; skipping comment.");
 		return;
 	}
