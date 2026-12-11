@@ -182,23 +182,34 @@ export function buildCommentBody({
   releasing,
   missing,
   changesetLink,
+  noRelease = [],
 }: {
   releasing: ReleasingEntry[];
   missing: string[];
   changesetLink: string | null;
+  noRelease?: string[];
 }): string {
   const releasingLines = () => releasing.map((pkg) => `- ${pkg.name}@${pkg.nextVersion}`).join("\n");
   const missingLines = () => missing.map((name) => `- ${name}`).join("\n");
   const linkLine = `[Click here](${changesetLink}) to create a changeset`;
+  const noReleaseSection = noRelease.length
+    ? `\n\nPackages marked as not requiring a release:\n${noRelease.map((name) => `- ${name}`).join("\n")}`
+    : "";
 
   if (releasing.length === 0 && missing.length === 0) {
+    if (noRelease.length > 0) {
+      return `${COMMENT_MARKER}\n✅ Changeset detected.${noReleaseSection}`;
+    }
     return `${COMMENT_MARKER}\n😎 No package changes detected in this PR.`;
   }
   if (releasing.length > 0 && missing.length === 0) {
-    return `${COMMENT_MARKER}\n✅ Changeset detected, the following packages will be released:\n${releasingLines()}`;
+    return `${COMMENT_MARKER}\n✅ Changeset detected, the following packages will be released:\n${releasingLines()}${noReleaseSection}`;
   }
   if (releasing.length > 0) {
-    return `${COMMENT_MARKER}\n⚠️ Changeset detected, the following packages will be released:\n${releasingLines()}\n\nChanges have also been detected in:\n${missingLines()}\n\n${linkLine}`;
+    return `${COMMENT_MARKER}\n⚠️ Changeset detected, the following packages will be released:\n${releasingLines()}${noReleaseSection}\n\nChanges have also been detected in:\n${missingLines()}\n\n${linkLine}`;
+  }
+  if (noRelease.length > 0) {
+    return `${COMMENT_MARKER}\n⚠️ Changeset detected.${noReleaseSection}\n\nChanges have also been detected in:\n${missingLines()}\n\n${linkLine}`;
   }
   return `${COMMENT_MARKER}\n❌ No changeset found.\n\nChanges have been detected in:\n${missingLines()}\n\n${linkLine}`;
 }

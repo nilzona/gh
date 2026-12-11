@@ -85,6 +85,94 @@ describe("runChangesetComment", () => {
     expect(createComment).not.toHaveBeenCalled();
   });
 
+  test("updates a missing-changeset comment when a package is marked none", async () => {
+    fs.writeFileSync(path.join(tempDir, ".changeset", "no-release.md"), '---\n"@org/pkg-a": none\n---\n', "utf8");
+    findExistingComment.mockResolvedValue({ id: 7 });
+    listChangedFiles.mockResolvedValue([
+      { filename: "packages/pkg-a/index.js", status: "modified" },
+      { filename: ".changeset/no-release.md", status: "added" },
+    ]);
+
+    await runChangesetComment(tempDir, pullRequest, client);
+
+    expect(updateComment).toHaveBeenCalledWith(
+      pullRequest,
+      7,
+      expect.stringContaining("Packages marked as not requiring a release:\n- @org/pkg-a"),
+    );
+    expect(updateComment.mock.calls[0][2]).not.toContain("No package changes detected");
+    expect(updateComment.mock.calls[0][2]).not.toContain("No changeset found");
+    expect(createComment).not.toHaveBeenCalled();
+  });
+
+  test("reports none-marked packages alongside releases and uncovered packages", async () => {
+    fs.mkdirSync(path.join(tempDir, "packages", "pkg-b"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tempDir, "packages", "pkg-b", "package.json"),
+      JSON.stringify({ name: "@org/pkg-b", version: "1.0.0" }),
+    );
+    fs.writeFileSync(
+      path.join(tempDir, ".changeset", "mixed.md"),
+      '---\n"@org/pkg-a": none\n"@org/pkg-b": patch\n---\n',
+    );
+    fs.mkdirSync(path.join(tempDir, "packages", "pkg-c"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tempDir, "packages", "pkg-c", "package.json"),
+      JSON.stringify({ name: "@org/pkg-c", version: "1.0.0" }),
+    );
+    listChangedFiles.mockResolvedValue([
+      { filename: "packages/pkg-a/index.js", status: "modified" },
+      { filename: "packages/pkg-b/index.js", status: "modified" },
+      { filename: "packages/pkg-c/index.js", status: "modified" },
+      { filename: ".changeset/mixed.md", status: "added" },
+    ]);
+
+    await runChangesetComment(tempDir, pullRequest, client);
+
+    expect(createComment).toHaveBeenCalledWith(
+      pullRequest,
+      expect.stringContaining("Packages marked as not requiring a release:\n- @org/pkg-a"),
+    );
+    const body = createComment.mock.calls[0][1] as string;
+    expect(body).toContain("@org/pkg-b@1.0.1");
+    expect(body).toContain("Changes have also been detected in:\n- @org/pkg-c");
+    expect(body).not.toContain("No changeset found");
+  });
+
+  test("keeps warning about uncovered packages when another package is marked none", async () => {
+    fs.mkdirSync(path.join(tempDir, "packages", "pkg-b"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tempDir, "packages", "pkg-b", "package.json"),
+      JSON.stringify({ name: "@org/pkg-b", version: "1.0.0" }),
+    );
+    fs.writeFileSync(path.join(tempDir, ".changeset", "no-release.md"), '---\n"@org/pkg-a": none\n---\n');
+    listChangedFiles.mockResolvedValue([
+      { filename: "packages/pkg-a/index.js", status: "modified" },
+      { filename: "packages/pkg-b/index.js", status: "modified" },
+      { filename: ".changeset/no-release.md", status: "added" },
+    ]);
+
+    await runChangesetComment(tempDir, pullRequest, client);
+
+    const body = createComment.mock.calls[0][1] as string;
+    expect(body).toContain("Packages marked as not requiring a release:\n- @org/pkg-a");
+    expect(body).toContain("Changes have also been detected in:\n- @org/pkg-b");
+    expect(body).not.toContain("No changeset found");
+  });
+
+  test("an empty changeset does not cover changed packages", async () => {
+    fs.writeFileSync(path.join(tempDir, ".changeset", "empty.md"), "---\n---\n\nNo release.\n", "utf8");
+    listChangedFiles.mockResolvedValue([
+      { filename: "packages/pkg-a/index.js", status: "modified" },
+      { filename: ".changeset/empty.md", status: "added" },
+    ]);
+
+    await runChangesetComment(tempDir, pullRequest, client);
+
+    expect(createComment).toHaveBeenCalledWith(pullRequest, expect.stringContaining("❌ No changeset found."));
+    expect(createComment).toHaveBeenCalledWith(pullRequest, expect.stringContaining("@org/pkg-a"));
+  });
+
   test("skips commenting when nothing changed and there is no existing comment", async () => {
     listChangedFiles.mockResolvedValue([{ filename: "README.md", status: "modified" }]);
 

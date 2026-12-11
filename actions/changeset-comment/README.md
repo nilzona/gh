@@ -11,6 +11,8 @@ Private workspace packages are excluded. When at least one changed package has n
 
 The action posts or updates a single comment (marked with a hidden `<!-- changeset-comment-bot -->` tag) rather than adding a new one on every push.
 
+To explicitly indicate that a changed package does not need a release, list it in a changeset with a `none` bump, for example `"@example/core": none`. The comment lists these packages separately. An empty changeset does not cover changed packages; each must be named with a bump or `none`.
+
 ## Usage
 
 ```yaml
