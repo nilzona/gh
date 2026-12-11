@@ -1,3 +1,9 @@
+## [0.1.1](https://github.com/nilzona/gh/compare/v0.1.0...v0.1.1) (2026-12-11)
+
+### Bug Fixes
+
+- 1f8ce11: report packages with no-release changesets
+
 ## 0.1.0 (2026-12-11)
 
 ### Features
