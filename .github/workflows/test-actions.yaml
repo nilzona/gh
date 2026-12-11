@@ -1,0 +1,230 @@
+name: Test Actions
+on: push
+permissions:
+  contents: read
+  actions: write
+  checks: write
+jobs:
+  skip-check:
+    name: Skip checks for release commits
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "run only on non-release commits"
+  changesets:
+    needs: skip-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A shallow clone can't push tags to the scratch remote set up below
+          # ("shallow update not allowed"), so fetch full history here.
+          fetch-depth: 0
+
+      - name: Git Config
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Temporarily hide pnpm-lock.yaml
+        run: mv pnpm-lock.yaml pnpm-lock.yaml.bak
+
+      - name: Test changesets action fails fast without a pnpm-lock.yaml
+        id: changesets-no-pnpm-lockfile
+        continue-on-error: true
+        uses: ./actions/changesets
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore pnpm-lock.yaml
+        run: mv pnpm-lock.yaml.bak pnpm-lock.yaml
+
+      - name: Verify changesets action fails fast without a pnpm-lock.yaml
+        run: |
+          if [ "${{ steps.changesets-no-pnpm-lockfile.outcome }}" != "failure" ]; then
+            echo "❌ Expected the action to fail fast when pnpm-lock.yaml is missing, got '${{ steps.changesets-no-pnpm-lockfile.outcome }}'"
+            exit 1
+          fi
+          echo "✅ changesets action failed fast as expected without a pnpm-lock.yaml"
+
+      - name: Set up fixture package and pending changeset
+        run: |
+          # Override this repo's own pnpm-workspace.yaml (packages: - actions/*) so
+          # collectMonorepoPackages (used by the Tag released packages step) sees the
+          # packages/test-pkg fixture below instead of gh's real actions.
+          cat > pnpm-workspace.yaml << 'EOF'
+          packages:
+            - "packages/*"
+          EOF
+
+          mkdir -p packages/test-pkg .changeset
+          echo '{"name": "@test/test-pkg", "version": "1.0.0"}' > packages/test-pkg/package.json
+          cat > packages/test-pkg/CHANGELOG.md << 'EOF'
+          # @test/test-pkg
+
+          ## 1.0.0
+
+          - initial release
+          EOF
+          git add packages/test-pkg
+          git commit -m "test: add changesets action fixture package"
+
+          cat > .changeset/test-change.md << 'EOF'
+          ---
+          "@test/test-pkg": patch
+          ---
+
+          test change
+          EOF
+
+      - name: Test changesets action fails fast when version-command's binary is missing
+        id: changesets-missing-binary
+        continue-on-error: true
+        uses: ./actions/changesets
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          dry-run: "true"
+          version-command: "definitely-not-a-real-binary-xyz --bump"
+
+      - name: Verify changesets action fails fast on a missing version-command binary
+        run: |
+          if [ "${{ steps.changesets-missing-binary.outcome }}" != "failure" ]; then
+            echo "❌ Expected the action to fail fast when version-command's binary is missing, got '${{ steps.changesets-missing-binary.outcome }}'"
+            exit 1
+          fi
+          echo "✅ changesets action failed fast as expected when version-command's binary is missing"
+
+      - name: Test changesets action (pending change intents, dry-run)
+        id: changesets-pending
+        uses: ./actions/changesets
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          dry-run: "true"
+          version-command: |
+            cat > packages/test-pkg/CHANGELOG.md << 'EOF'
+            # @test/test-pkg
+
+            ## 1.0.1
+
+            ### Patch Changes
+
+            - test change
+            EOF
+
+      - name: Verify changesets action (pending change intents, dry-run)
+        run: |
+          if [ "${{ steps.changesets-pending.outputs.pending }}" != "true" ]; then
+            echo "❌ Expected pending=true when .changeset/*.md files exist"
+            exit 1
+          fi
+
+          NOTES='${{ steps.changesets-pending.outputs.release-notes }}'
+          if ! echo "$NOTES" | grep -q "@test/test-pkg@1.0.1"; then
+            echo "❌ Release notes did not include the versioned package"
+            echo "Notes: $NOTES"
+            exit 1
+          fi
+
+          if [ -n "${{ steps.changesets-pending.outputs.pull-request-number }}" ]; then
+            echo "❌ dry-run should not have opened a pull request"
+            exit 1
+          fi
+
+          echo "✅ changesets action (pending, dry-run) completed successfully"
+          echo "Notes: $NOTES"
+
+      - name: Remove pending change intents
+        run: rm -f .changeset/test-change.md
+
+      - name: Redirect origin to a local scratch remote
+        # The no-pending path pushes release tags for real; point origin at a
+        # throwaway bare repo first so nothing is pushed to gh itself.
+        run: |
+          scratch_origin="$(mktemp -d)/origin.git"
+          git init --bare "$scratch_origin"
+          git remote set-url origin "$scratch_origin"
+
+      - name: Test changesets action (no pending change intents)
+        id: changesets-not-pending
+        uses: ./actions/changesets
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          publish-command: "echo published > publish-marker"
+
+      - name: Verify changesets action (no pending change intents)
+        run: |
+          if [ "${{ steps.changesets-not-pending.outputs.pending }}" != "false" ]; then
+            echo "❌ Expected pending=false when no .changeset/*.md files exist"
+            exit 1
+          fi
+
+          if [ ! -f publish-marker ]; then
+            echo "❌ publish-command did not run"
+            exit 1
+          fi
+
+          TAGS='${{ steps.changesets-not-pending.outputs.tags-created }}'
+          if [ "$TAGS" != "@test/test-pkg@1.0.0" ]; then
+            echo "❌ Expected tags-created to be '@test/test-pkg@1.0.0', got '$TAGS'"
+            exit 1
+          fi
+
+          remote_commit="$(git ls-remote --tags --refs origin refs/tags/@test/test-pkg@1.0.0 | cut -f1)"
+          if [ "$remote_commit" != "$(git rev-parse HEAD)" ]; then
+            echo "❌ @test/test-pkg@1.0.0 tag is missing from origin or does not point to HEAD"
+            exit 1
+          fi
+
+          echo "✅ changesets action (no pending) completed successfully"
+          echo "Tags created: $TAGS"
+
+      - name: Test changesets action is idempotent for already-tagged packages
+        id: changesets-retag
+        uses: ./actions/changesets
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          publish-command: "true"
+
+      - name: Verify no duplicate tag is created
+        run: |
+          TAGS='${{ steps.changesets-retag.outputs.tags-created }}'
+          if [ -n "$TAGS" ]; then
+            echo "❌ Expected no new tags on a second run, got '$TAGS'"
+            exit 1
+          fi
+
+          echo "✅ changesets action did not recreate an existing package tag"
+
+      - name: Test changesets action fails fast when publish-command's binary is missing
+        id: changesets-missing-publish-binary
+        continue-on-error: true
+        uses: ./actions/changesets
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          publish-command: "definitely-not-a-real-binary-xyz --publish"
+
+      - name: Verify changesets action fails fast on a missing publish-command binary
+        run: |
+          if [ "${{ steps.changesets-missing-publish-binary.outcome }}" != "failure" ]; then
+            echo "❌ Expected the action to fail fast when publish-command's binary is missing, got '${{ steps.changesets-missing-publish-binary.outcome }}'"
+            exit 1
+          fi
+          echo "✅ changesets action failed fast as expected when publish-command's binary is missing"
+  all-jobs-passed:
+    name: All jobs passed
+    if: always()
+    needs:
+      - skip-check
+      - changesets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check all jobs
+        run: |
+          results="${{ join(needs.*.result, ' ') }}"
+          for result in $results; do
+            if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+              echo "❌ A required job did not succeed (result: $result)"
+              exit 1
+            fi
+          done
+          echo "✅ All jobs passed or were skipped"

@@ -1,0 +1,7 @@
+{
+  "extends": "@qlik/tsconfig/recommended.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [".*", "./**/*"]
+}

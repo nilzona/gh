@@ -1,0 +1,48 @@
+name: CI
+on: push
+permissions:
+  contents: read
+jobs:
+  skip-check:
+    name: Skip checks for release commits
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "run only on non-release commits"
+  validate:
+    needs: skip-check
+    name: Validate code quality and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install
+      - name: Check code formatting
+        run: pnpm format:check
+      - name: Lint workflows
+        run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+      - name: Check types
+        run: pnpm check-types
+      - name: Run lint
+        run: pnpm lint
+      - name: Run tests
+        run: pnpm test
+      - name: Build projects
+        run: pnpm build
+      - name: Check for uncommitted build files
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "❌ Build files are out of sync! Please run 'pnpm build' and commit the changes."
+            echo "The following files have changes:"
+            git status --porcelain
+            git diff
+            exit 1
+          else
+            echo "✅ All build files are up to date"
+          fi

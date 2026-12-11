@@ -1,0 +1,6 @@
+# GitHub Actions dist files - generated and should be collapsed in PRs
+actions/*/dist/* linguist-generated=true
+actions/*/dist/* -diff
+
+# Package lock files - generated and verbose
+**/pnpm-lock.yaml -diff

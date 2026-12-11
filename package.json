@@ -1,0 +1,42 @@
+{
+  "name": "gh",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build",
+    "check": "pnpm format:check && pnpm lint && pnpm lint:workflows && pnpm check-types && pnpm test",
+    "check-types": "turbo run check-types",
+    "format:check": "oxfmt --check",
+    "format:write": "oxfmt",
+    "lint": "oxlint",
+    "lint:workflows": "actionlint",
+    "test": "turbo run test"
+  },
+  "devDependencies": {
+    "@nilzona/semver-release": "^0.0.1",
+    "@qlik/oxfmt-config": "^0.2.8",
+    "@qlik/oxlint-config": "^0.8.9",
+    "@qlik/tsconfig": "^1.1.0",
+    "@types/node": "^26.6.11",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "tsdown": "^0.23.10",
+    "turbo": "^2.11.13",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.23.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@12.28.0"
+}

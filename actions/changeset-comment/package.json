@@ -1,0 +1,24 @@
+{
+  "name": "changeset-comment",
+  "private": true,
+  "description": "GitHub action that comments on a pull request with the packages that will release from pending change intents, and flags packages changed without one",
+  "type": "module",
+  "main": "dist/index.mjs",
+  "exports": "./dist/index.mjs",
+  "scripts": {
+    "build": "tsdown",
+    "check-types": "tsc --noEmit",
+    "format:check": "cd ../.. && pnpm exec oxfmt --check 'actions/changeset-comment/**'",
+    "format:write": "cd ../.. && pnpm exec oxfmt 'actions/changeset-comment/**'",
+    "lint": "cd ../.. && pnpm exec oxlint ./actions/changeset-comment",
+    "test": "vitest --run"
+  },
+  "devDependencies": {
+    "@actions/core": "^3.0.1",
+    "@actions/github": "^9.1.1",
+    "workspace-utils": "workspace:*"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

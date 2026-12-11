@@ -1,0 +1,18 @@
+packages:
+  - actions/*
+  - tools/*
+
+minimumReleaseAge: 1440
+
+minimumReleaseAgeExclude:
+  - '@nilzona/semver-release@0.0.1'
+  - tsdown@0.23.10
+
+permissions:
+  tsdown:
+    skills: true
+
+skills:
+  dirs:
+    - .agents/skills
+    - .claude/skills

@@ -1,0 +1,147 @@
+name: "Changesets"
+description: "Versions packages from pending .changeset/*.md intents and opens a release pull request with generated release notes, or publishes packages when nothing is pending."
+author: "nilzona"
+
+inputs:
+  github-token:
+    description: "GitHub token used to push the release branch and open the release pull request."
+    required: true
+  version-command:
+    description: "Command used to version packages from pending change intents."
+    required: false
+    default: "pnpm version -r"
+  publish-command:
+    description: "Command used to publish packages when there are no pending change intents."
+    required: false
+    default: "pnpm publish-packages"
+  branch:
+    description: "Branch to push the release pull request to."
+    required: false
+    default: "changeset-release/main"
+  commit-message:
+    description: "Commit message used for the version bump commit."
+    required: false
+    default: "chore(release): version packages"
+  title:
+    description: "Title of the release pull request."
+    required: false
+    default: "chore(release): version packages"
+  committer:
+    description: "Git committer for the release commit, as 'Name <email>'."
+    required: true
+  author:
+    description: "Git author for the release commit, as 'Name <email>'."
+    required: true
+  dry-run:
+    description: "Skips opening the release pull request and publishing, mainly for testing the action."
+    required: false
+    default: "false"
+
+outputs:
+  pending:
+    description: '"true" when pending change intents were found and versioned, "false" when packages were published instead.'
+    value: ${{ steps.status.outputs.pending }}
+  release-notes:
+    description: "Release notes built from the changed CHANGELOG.md files, when there were pending change intents."
+    value: ${{ steps.notes.outputs.body }}
+  pull-request-number:
+    description: "Number of the created or updated release pull request, when one was opened."
+    value: ${{ steps.create-pr.outputs.pull-request-number }}
+  tags-created:
+    description: "Newline-separated list of package release tags created and pushed, when packages were published."
+    value: ${{ steps.tags.outputs.created }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Ensure this is a pnpm workspace
+      shell: bash
+      run: |
+        if [ ! -f pnpm-lock.yaml ]; then
+          echo "::error::pnpm-lock.yaml was not found in $(pwd). This action requires a pnpm workspace using pnpm's native release management (pnpm change / pnpm version -r) to read .changeset/*.md intent files -- npm and yarn have no equivalent. See https://pnpm.io/versioning."
+          exit 1
+        fi
+
+    - name: Check for pending change intents
+      id: status
+      shell: bash
+      run: |
+        shopt -s nullglob
+        intents=(.changeset/*.md)
+        if [ ${#intents[@]} -eq 0 ]; then
+          echo "pending=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "pending=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Ensure version-command is available
+      if: steps.status.outputs.pending == 'true'
+      shell: bash
+      run: |
+        cmd="${{ inputs.version-command }}"
+        bin="${cmd%% *}"
+        if ! command -v "$bin" >/dev/null 2>&1; then
+          echo "::error::'$bin' (from input 'version-command': \"$cmd\") is not on PATH. If this is pnpm, add a pnpm/action-setup step before this action."
+          exit 1
+        fi
+
+    - name: Version packages
+      if: steps.status.outputs.pending == 'true'
+      shell: bash
+      run: ${{ inputs.version-command }}
+
+    - name: Build release notes
+      id: notes
+      if: steps.status.outputs.pending == 'true'
+      shell: bash
+      run: |
+        {
+          echo 'body<<EOF'
+          node "${{ github.action_path }}/dist/index.mjs"
+          echo EOF
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Create Release Pull Request
+      id: create-pr
+      if: steps.status.outputs.pending == 'true' && inputs.dry-run != 'true'
+      uses: peter-evans/create-pull-request@v8
+      with:
+        token: ${{ inputs.github-token }}
+        commit-message: ${{ inputs.commit-message }}
+        committer: ${{ inputs.committer }}
+        author: ${{ inputs.author }}
+        branch: ${{ inputs.branch }}
+        delete-branch: true
+        title: ${{ inputs.title }}
+        body: |
+          Versions and changelogs generated from pending change intents via `${{ inputs.version-command }}`.
+
+          ${{ steps.notes.outputs.body }}
+
+    - name: Ensure publish-command is available
+      if: steps.status.outputs.pending == 'false' && inputs.dry-run != 'true'
+      shell: bash
+      run: |
+        cmd="${{ inputs.publish-command }}"
+        bin="${cmd%% *}"
+        if ! command -v "$bin" >/dev/null 2>&1; then
+          echo "::error::'$bin' (from input 'publish-command': \"$cmd\") is not on PATH. If this is pnpm, add a pnpm/action-setup step before this action."
+          exit 1
+        fi
+
+    - name: Publish packages
+      if: steps.status.outputs.pending == 'false' && inputs.dry-run != 'true'
+      shell: bash
+      run: ${{ inputs.publish-command }}
+
+    - name: Tag released packages
+      id: tags
+      if: steps.status.outputs.pending == 'false' && inputs.dry-run != 'true'
+      shell: bash
+      run: |
+        created=$(node "${{ github.action_path }}/dist/tag-releases.mjs")
+        {
+          echo 'created<<EOF'
+          printf '%s\n' "$created"
+          echo EOF
+        } >> "$GITHUB_OUTPUT"

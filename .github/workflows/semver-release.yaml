@@ -1,0 +1,123 @@
+name: Create Semver Release
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        type: choice
+        description: Kind of version to release
+        default: "auto"
+        options:
+          - auto
+          - major
+          - minor
+          - patch
+      prerelease:
+        type: boolean
+        description: Create a prerelease
+        default: false
+
+jobs:
+  semver-release:
+    name: Create Semver Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GH_ACCESS_TOKEN }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: "pnpm"
+      - run: pnpm install
+      - run: pnpm build
+      - name: Check for uncommitted build files
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "❌ Build files are out of sync! Please run 'pnpm build' and commit the changes."
+            echo "The following files have changes:"
+            git status --porcelain
+            git diff
+            exit 1
+          else
+            echo "✅ All build files are up to date"
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
+      - name: Git Config
+        run: |
+          git config user.name "nilzona"
+          git config user.email "nilssonanders79@gmail.com"
+      - name: Create Release
+        id: create-release
+        run: |
+          # if kind is not "auto", pass it as an argument to semver-release
+          if [ "${KIND}" != "auto" ]; then
+            KIND_ARG="${KIND}"
+          else
+            KIND_ARG=""
+          fi
+          PRERELEASE_ARG=""
+          if [ "${PRERELEASE}" = "true" ]; then
+            PRERELEASE_ARG="--pre-release"
+          fi
+          pnpm exec semver-release ${KIND_ARG} --ci ${PRERELEASE_ARG}
+          VERSION=$(node -p "require('./package.json').version")
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+        env:
+          KIND: ${{ github.event.inputs.kind }}
+          PRERELEASE: ${{ github.event.inputs.prerelease }}
+          GITHUB_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
+      - name: Compare with earlier releases
+        id: channel
+        uses: ./actions/resolve-dist-tag
+        with:
+          tag: ${{ steps.create-release.outputs.tag }}
+      - name: Move major tag
+        # Push the major tag (e.g. v5) to downstream releases in dependent repositories, but never
+        # move it back to a patch of an older minor released from a maintenance branch.
+        if: github.event.inputs.prerelease == 'false' && steps.channel.outputs.is-latest-in-major == 'true'
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          VERSION_MAJOR=$(echo "$VERSION" | cut -d. -f1)
+          git tag -f "v${VERSION_MAJOR}"
+          git push origin "refs/tags/v${VERSION_MAJOR}" --force
+        env:
+          RELEASE_TAG: ${{ steps.create-release.outputs.tag }}
+          GITHUB_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
+      - name: Extract release notes from changelog
+        run: |
+          VERSION="${{ steps.create-release.outputs.tag }}"
+          VERSION="${VERSION#v}"
+
+          awk -v version="$VERSION" '
+            $0 ~ "^##[[:space:]]+\\[" version "\\]" || $0 ~ "^##[[:space:]]+" version "([[:space:]]|$)" {
+              capture=1
+              next
+            }
+            capture && $0 ~ "^##[[:space:]]+" {
+              exit
+            }
+            capture {
+              print
+            }
+          ' CHANGELOG.md > release-notes.md
+
+          if [ ! -s release-notes.md ]; then
+            echo "No changelog entry found for ${VERSION}." > release-notes.md
+            echo "Release created without changelog details." >> release-notes.md
+          fi
+      - name: Create GitHub Release
+        if: success()
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.create-release.outputs.tag }}
+          body_path: release-notes.md
+          prerelease: ${{ github.event.inputs.prerelease }}
+          # Empty keeps the GitHub default; a maintenance release must not become Latest.
+          make_latest: ${{ steps.channel.outputs.is-latest == 'false' && 'false' || '' }}
